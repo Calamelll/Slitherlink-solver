@@ -2,6 +2,8 @@
 
 โปรเจควิชา 2110477 AI (ดูแผนทั้งหมดใน [docs/project-plan.md](docs/project-plan.md))
 
+บันทึกชั่วโมงทำงาน: [docs/hours-log.md](docs/hours-log.md) · สคริปต์วิดีโอ: https://claude.ai/artifact/B9iuaX2aDA8GbDue1L2cF3 · ไฟล์สำหรับวิดีโอ: `results/video/`
+
 ```bash
 pip install -r requirements.txt
 python -m pytest -q                                   # 289 tests
@@ -194,10 +196,15 @@ python -m experiments.z3_demo puzzles/10x10/hard_01.txt --quiet --gif results/an
 
 ### ผลการทดลอง (`results/`, timeout 60s, SA 20s)
 
-> รันบนโจทย์จาก generator 60 ข้อ (`easy_NN` / `hard_NN` ขนาด 5×5, 7×7, 10×10) ซึ่งเป็นชุดที่มีอยู่ตอนรัน
-> โจทย์ Loopy 60 ข้อและ 15×15 อีก 10 ข้อที่เพิ่มเข้ามาทีหลังยังไม่ได้รัน ถ้าจะรันเฉพาะส่วนนี้:
-> `python -m experiments.run --puzzles "puzzles/*x*/loopy_*.txt" --out results/loopy/results.csv`
-> และ `python -m experiments.run --puzzles "puzzles/15x15/*.txt" --out results/15x15/results.csv`
+ชุดโจทย์แยกเป็น 3 กลุ่ม แต่ละกลุ่มมีโฟลเดอร์ผลของตัวเอง (CSV + กราฟ + `summary.md`)
+
+| กลุ่ม | โฟลเดอร์ผล | สั่งรัน |
+|---|---|---|
+| generator 5×5–10×10 (60 ข้อ) | `results/` | `python -m experiments.run --skip --max-size 10 --puzzles "puzzles/*x*/[eh]*.txt"` |
+| Loopy จริง 5×5–10×10 (60 ข้อ) | `results/loopy/` | `python -m experiments.run --skip --puzzles "puzzles/*x*/loopy_*.txt" --out results/loopy/results.csv` |
+| generator 15×15 (10 ข้อ) | `results/15x15/` | `python -m experiments.run --skip --puzzles "puzzles/15x15/*.txt" --out results/15x15/results.csv` |
+
+ตารางด้านล่างเป็นของกลุ่ม generator ส่วนผลกลุ่มอื่นสรุปไว้ต่อจากตาราง
 
 | solver | 5×5 solved | 7×7 solved | 10×10 solved | 5×5 median time* | 7×7 median time* | 10×10 median time* |
 |---|---|---|---|---|---|---|
@@ -215,13 +222,17 @@ python -m experiments.z3_demo puzzles/10x10/hard_01.txt --quiet --gif results/an
 
 wrong answers: 0 · unsat answers: 0 (every dataset puzzle has exactly one answer, so both should be 0)
 
+**Loopy จริง (`results/loopy/summary.md`):** CSP full และ z3 แก้ได้ครบ 60/60 · SA cell-flip แก้ 10×10 ได้ 0/20 · Loopy hard 10×10 ค่ามัธยฐานของ DFS ≈ 500,000 node ส่วน CSP full 983 node · z3 ตัดวงย่อยค่ามัธยฐาน 2 / 2 / 3 รอบ (มากสุด 7)
+
+**15×15 (`results/15x15/summary.md`):** DFS แก้ได้ 1/10 · bt 2/10 · fc 3/10 · prop 3/10 · **CSP full 10/10 · z3 10/10** · SA 0/10 · ในโจทย์ hard CSP full ใช้เวลา 0.03–4.0 วินาที ส่วน z3 ใช้ 0.36–1.5 วินาที ค่ามัธยฐานของ z3 ช้ากว่า แต่กรณีแย่สุดดีกว่า และ z3 ตัดวงย่อย 7–35 รอบ
+
 ![time](results/time_vs_size.png)
 ![nodes](results/nodes.png)
 ![success](results/success_rate.png)
 
 ข้อสังเกตสำหรับวิดีโอ
 - **propagation ลด node ได้เป็นขั้นบันได:** โจทย์ hard 10×10 ค่ามัธยฐานของ DFS ≈ 548,000 → bt ≈ 274,000 → fc ≈ 71,000 → prop ≈ 10,700 → full 546 node (ข้อที่ timeout นับ node ที่ไปถึง) มีแค่ CSP full กับ z3 ที่แก้ได้ครบทุกข้อ ส่วนโจทย์ easy นั้น CSP full ใช้ 0 node คือ propagation อย่างเดียวก็แก้ได้ (`nodes.png`)
-- **z3 เวลาสม่ำเสมอที่สุด** (0.02–0.1 วินาทีทุกขนาด) แต่ CSP full ที่เขียนเองเร็วกว่าในชุดนี้ เพราะ z3 มี overhead ตอนสร้าง model และต้องเรียกซ้ำหลายรอบ
+- **z3 เวลาสม่ำเสมอที่สุด:** ที่ ≤10×10 CSP full ที่เขียนเองเร็วกว่า เพราะ z3 มี overhead ตอนสร้าง model และต้องเรียกซ้ำหลายรอบ แต่ที่ 15×15 hard กรณีแย่สุดของ z3 (1.5 วินาที) ดีกว่า CSP full (4.0 วินาที)
 - **ตัดวงย่อยไม่กี่รอบ:** ค่ามัธยฐาน 1 / 2 / 4 รอบที่ 5×5 / 7×7 / 10×10 (มากสุด 17) ถ้าใช้ cut="one" ค่ามัธยฐานเป็น 1 / 4.5 / 9 และบางข้อต้องใช้ถึง 92 รอบ (`z3_rounds.png`)
 - **SA: การออกแบบ move สำคัญมาก:** cell-flip แก้ 7×7 ได้ 18/20 ส่วน edge-flip แก้ได้ 0/20 เพราะ edge-flip ทำให้มีปลายเส้นค้างตลอด แต่ที่ 10×10 แม้ cell-flip ก็แก้ได้แค่ 1/20 (`sa_cost.png`)
 - **สมมติฐาน "SA ติดแบบหลายวง" ไม่จริงที่ β=2:** ทุกข้อที่ SA ล้มเหลว state ที่ดีที่สุดเป็นวงเดียวแต่ clue ผิด 1–4 ช่อง
