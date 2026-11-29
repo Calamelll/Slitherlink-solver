@@ -4,7 +4,7 @@
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                                   # 205 tests
+python -m pytest -q                                   # 217 tests
 python solve.py puzzles/samples/10x10_s1.txt          # CSP (ค่าเริ่มต้น)
 python solve.py puzzles/samples/7x7_s1.txt --solver dfs
 python solve.py puzzles/samples/7x7_s1.txt --level prop --heuristic static
@@ -85,12 +85,12 @@ solver เรียก callback ทุกครั้งที่ state เป�
 
 ## ชุดโจทย์ (คนที่ 3) — `puzzles/`, `tools/dataset.py`
 
-`puzzles/<R>x<C>/<easy|hard>_NN.txt` ขนาด 5×5, 7×7, 10×10 อย่างละ easy 10 + hard 10 ข้อ ทุกข้อมีคำตอบเดียว รายชื่อทั้งหมดอยู่ใน `puzzles/index.csv` ไฟล์ CSV นี้มีคอลัมน์ `file, rows, cols, difficulty, source, clues, loopy` คนที่ 2 ใช้วนรันการทดลองได้เลย
+`puzzles/<R>x<C>/<easy|hard>_NN.txt` ขนาด 5×5, 7×7, 10×10 อย่างละ easy 10 + hard 10 ข้อ และ 15×15 อย่างละ 5 ข้อ (รวม 70 ข้อ) ทุกข้อมีคำตอบเดียว รายชื่อทั้งหมดอยู่ใน `puzzles/index.csv` ไฟล์ CSV นี้มีคอลัมน์ `file, rows, cols, difficulty, source, clues, loopy` คนที่ 2 ใช้วนรันการทดลองได้เลย
 
 | ระดับ | สร้างอย่างไร | CSP `full` |
 |---|---|---|
 | easy | ลด clue ตราบที่ propagation ยังแก้ได้เองทั้งหมด | 0 nodes ทุกข้อ |
-| hard | ลด clue จนเหลือน้อยที่สุดโดยยังมีคำตอบเดียว | median 12 / 48 / 546 nodes (5/7/10) |
+| hard | ลด clue จนเหลือน้อยที่สุดโดยยังมีคำตอบเดียว | median 12 / 48 / 546 nodes (5/7/10) · 15×15 ใช้ 1.3K–150K nodes (สูงสุด ~5 วินาที) |
 
 หัวไฟล์ของแต่ละโจทย์มี `# loopy: <game ID>` ซึ่งเอาไปวางในเกม Loopy จริงเพื่อเล่นหรือถ่ายภาพได้ (Game → Specific… หรือ [เวอร์ชันเว็บ](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/js/loopy.html))
 
@@ -117,13 +117,47 @@ python -m viz.animate puzzles/7x7/easy_01.txt --solvers csp --speed 2 --out resu
 - ถ้าจะ export เป็น `.mp4` ต้องมี ffmpeg (`pip install imageio-ffmpeg`) ส่วน `.gif` ใช้ได้ทันที
 - **สำหรับคนที่ 2 (ส่วน z3):** เก็บ `find_loops(model_edges)` ของทุกรอบไว้ใน list แล้วเรียก `viz.animate.animate_loop_cuts(puzzle, iterations, "results/anim/z3.gif")` จะได้ภาพที่วงย่อยแต่ละวงมีสีต่างกัน ส่วน `viz.board.save_board(puzzle, path, loops=...)` ใช้ทำภาพนิ่ง
 
+## Neuro-symbolic: อ่านโจทย์จากภาพ (คนที่ 3, stretch) — `vision/`
+
+```
+ภาพ ──► OpenCV หาจุด + แก้มุมเอียง ──► ตัดภาพทีละช่อง ──► CNN {blank,0,1,2,3} + confidence ──► solver
+                                                                                          │
+              ถ้าไม่มีคำตอบ / มีหลายคำตอบ = CNN อ่านผิด ◄────────────────────────────────────┘
+              → ลองเปลี่ยนช่องที่ CNN มั่นใจน้อยที่สุดเป็นค่าที่น่าจะเป็นรองลงมา เรียงตาม likelihood รวม
+                จนได้คำตอบเดียว → วาดคำตอบทับภาพ
+```
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cu124   # หรือรุ่น CPU
+python -m vision.pipeline photo.jpg --out solved.png                   # ใช้กับภาพจริง
+python -m vision.demo puzzles/10x10/easy_07.txt --cell 18 --seed 6 --out results/vision_demo.png
+python -m vision.model train                                           # เทรนใหม่ (~45 วินาทีบน GPU)
+python -m vision.eval                                                  # การทดลอง 3 ชุด → results/vision_*.csv
+```
+
+- **ข้อมูลเทรน:** render ช่องตัวเลขเองจากฟอนต์ในเครื่อง 23 แบบ ไม่ต้องหา dataset ใส่ noise, blur, หมุน, ความละเอียดต่ำ และเศษจุดหรือเส้นตามขอบ ส่วนฟอนต์ DejaVu แยกเก็บไว้ใช้ทดสอบเท่านั้น
+- **โมเดล:** CNN 3 ชั้น (`vision/cellnet.pt` commit ไว้แล้ว) ได้ accuracy กับฟอนต์ที่ไม่เคยเห็น 99.65%
+- **ภาพทดสอบ:** render โจทย์ใน `puzzles/` เป็นภาพ 3 แบบ คือหน้าจอ, Loopy (มีเส้นจาง) และภาพถ่าย (เอียง, แสงไม่เท่ากัน, เบลอ, noise) การตรวจหาตารางผ่าน 1,200/1,200 ภาพ
+
+**ผลการทดลอง** (โจทย์ ≤10×10 จำนวน 60 ข้อ, ฟอนต์ที่ไม่เคยเห็น)
+
+| | ภาพหน้าจอ / Loopy | ภาพถ่าย 22 px/ช่อง | ภาพถ่าย 18 px/ช่อง |
+|---|---|---|---|
+| CNN อ่านถูกทุกช่อง | 60/60 | 58/60 | 23/60 |
+| CNN + solver ซ่อม | 60/60 | **60/60** | **42/60** (ซ่อมได้ 19, ได้คำตอบผิด 9, ยอมแพ้ 9) |
+
+ทดลองใส่ clue ผิดโดยสุ่ม 1 ช่อง จำนวน 600 ครั้ง: solver ตรวจจับได้ **75%** (แก้ไม่ได้ 61.5%, มีหลายคำตอบ 13.5%) · ไม่มีผลต่อคำตอบ 19% · พลาดไม่รู้ตัว 5% (ได้คำตอบเดียวแต่ผิด)
+
+จุดอ่อนที่ควรพูดในวิดีโอ: solver ยอมรับการอ่านใดก็ตามที่มีคำตอบเดียว ถ้าการอ่านแบบผิดบังเอิญมีคำตอบเดียวก็จะผ่านไปได้ (9 ข้อที่ 18 px) ทั้งหมดนี้เป็นภาพ render ยังไม่ได้ทดสอบกับภาพถ่ายจริงจากกล้อง
+
 ## โครงสร้าง
 ```
 core/      grid.py (Puzzle, edge key, Grid, render) · checker.py · result.py · generate.py · loopy.py
 solvers/   dfs.py · csp.py · __init__.py (registry)
 viz/       board.py (ภาพนิ่ง) · animate.py (animation, z3 loop cuts)
+vision/    synth.py · grid_detect.py · model.py (+ cellnet.pt) · pipeline.py · demo.py · eval.py
 tools/     dataset.py (สร้าง/นำเข้าโจทย์, index.csv)
 puzzles/   <R>x<C>/ ชุด benchmark · samples/ fixture ของ test · index.csv
-tests/     test_core.py · test_solvers.py · test_data_viz.py
+tests/     test_core.py · test_solvers.py · test_data_viz.py · test_vision.py
 solve.py   CLI
 ```

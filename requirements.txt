@@ -1,6 +1,10 @@
 pytest
 matplotlib
 pillow
+numpy
+opencv-python
 imageio-ffmpeg   # optional: .mp4 export
+# vision (stretch): pip install torch --index-url https://download.pytorch.org/whl/cu124
+torch
 # person 2
 z3-solver
