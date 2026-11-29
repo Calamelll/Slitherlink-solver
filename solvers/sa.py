@@ -15,10 +15,12 @@ State: which edges are drawn. Cost (0 = solved):
 Schedule: geometric cooling T <- T * cooling every step from t_start down to t_end,
 then restart from the best state seen (reheat). Stops on cost 0, timeout or max_steps.
 
-The interesting failure (for the video): the clue and degree terms are local, but the
-loop term is global. A state with two loops that satisfies every clue has cost beta,
-and joining the loops usually means breaking several clues first, so SA gets stuck in
-"almost right, but two loops" states.
+How it fails (measured on the 5x5-10x10 sets, results/*.csv and results/loopy/*.csv):
+the best state is almost always ONE valid loop that misses a few clues (cell-flip: all
+43 failures end as one loop, no dead ends, clue error 1-6, mostly 1-3). Fixing the last
+clues means breaking satisfied ones first, so every neighbour costs more: a classic
+local minimum. "Several loops that satisfy every clue" almost never happens (1 run out
+of 540+, edge-flip); edge-flip failures also keep dead ends (bad dots > 0).
 
 nodes = steps tried, backtracks = rejected moves. stats: best_cost, accepted, restarts,
 and the best state's clue_error / bad_dots / loops.
