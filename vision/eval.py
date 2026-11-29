@@ -24,7 +24,7 @@ STYLES = {"screen": {}, "loopy": {"grid_lines": True}, "photo": {"photo": True}}
 
 
 def _puzzles(max_size: int):
-    files = sorted((ROOT / "puzzles").glob("[0-9]*/*.txt"))
+    files = sorted((ROOT / "puzzles").glob("[0-9]*/[eh]*.txt"))  # generator puzzles (not loopy_*)
     return [load_puzzle(f) for f in files if load_puzzle(f).rows <= max_size]
 
 

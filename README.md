@@ -85,12 +85,25 @@ solver เรียก callback ทุกครั้งที่ state เป�
 
 ## ชุดโจทย์ (คนที่ 3) — `puzzles/`, `tools/dataset.py`
 
-`puzzles/<R>x<C>/<easy|hard>_NN.txt` ขนาด 5×5, 7×7, 10×10 อย่างละ easy 10 + hard 10 ข้อ และ 15×15 อย่างละ 5 ข้อ (รวม 70 ข้อ) ทุกข้อมีคำตอบเดียว รายชื่อทั้งหมดอยู่ใน `puzzles/index.csv` ไฟล์ CSV นี้มีคอลัมน์ `file, rows, cols, difficulty, source, clues, loopy` คนที่ 2 ใช้วนรันการทดลองได้เลย
+รวม 130 ข้อ ทุกข้อมีคำตอบเดียว รายชื่อทั้งหมดอยู่ใน `puzzles/index.csv` ไฟล์ CSV นี้มีคอลัมน์ `file, rows, cols, difficulty, source, clues, loopy` คนที่ 2 ใช้วนรันการทดลองได้เลย และใช้คอลัมน์ `source` แยกได้ว่าโจทย์มาจากแหล่งไหน
 
-| ระดับ | สร้างอย่างไร | CSP `full` |
+| ชุด | ไฟล์ | จำนวน | ที่มา |
+|---|---|---|---|
+| **Loopy** | `loopy_easy_NN`, `loopy_hard_NN` | 5×5, 7×7, 10×10 อย่างละ 10 + 10 = 60 | ตัวสร้างโจทย์ของ Loopy จริง (Simon Tatham's Puzzles) ID ต้นฉบับอยู่ใน `puzzles/loopy_ids.txt` |
+| generator | `easy_NN`, `hard_NN` | 5×5, 7×7, 10×10 อย่างละ 10 + 10 และ 15×15 อย่างละ 5 + 5 = 70 | `core.generate.unique_puzzle` |
+
+จำนวน node ที่ CSP `full` ใช้ (median, ขนาด 5 / 7 / 10):
+
+| ระดับ | generator | Loopy |
 |---|---|---|
-| easy | ลด clue ตราบที่ propagation ยังแก้ได้เองทั้งหมด | 0 nodes ทุกข้อ |
-| hard | ลด clue จนเหลือน้อยที่สุดโดยยังมีคำตอบเดียว | median 12 / 48 / 546 nodes (5/7/10) · 15×15 ใช้ 1.3K–150K nodes (สูงสุด ~5 วินาที) |
+| easy | 0 / 0 / 0 (ลด clue ตราบที่ propagation ยังแก้ได้เองทั้งหมด) | 8 / 43 / 236 |
+| hard | 12 / 48 / 546 (clue น้อยที่สุดที่ยังมีคำตอบเดียว) | 40 / 128 / 1,053 (สูงสุด 26K nodes, 0.7 วินาที) |
+
+15×15 ของ generator ระดับ hard ใช้ 1.3K–150K nodes ใช้เวลาไม่เกินราว 5 วินาที
+
+ข้อสังเกต: "easy" ของ Loopy ยังต้อง branch เพราะ Loopy มีกฎอนุมานมากกว่า CSP ของเรา (เช่นกฎมุมหรือกฎช่อง 3 ที่อยู่ติดกัน) ส่วน "hard" ของ Loopy ยากกว่า hard ของ generator ราว 2–3 เท่า
+
+ถ้าจะสร้างโจทย์จาก Loopy เพิ่ม ใช้ `tools/loopygen/` ซึ่งต้องใช้ source ของ Simon Tatham's Puzzles และ gcc บน Linux หรือ WSL ดูวิธีใช้ในหัวไฟล์ `run.sh`
 
 หัวไฟล์ของแต่ละโจทย์มี `# loopy: <game ID>` ซึ่งเอาไปวางในเกม Loopy จริงเพื่อเล่นหรือถ่ายภาพได้ (Game → Specific… หรือ [เวอร์ชันเว็บ](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/js/loopy.html))
 
@@ -156,8 +169,8 @@ core/      grid.py (Puzzle, edge key, Grid, render) · checker.py · result.py �
 solvers/   dfs.py · csp.py · __init__.py (registry)
 viz/       board.py (ภาพนิ่ง) · animate.py (animation, z3 loop cuts)
 vision/    synth.py · grid_detect.py · model.py (+ cellnet.pt) · pipeline.py · demo.py · eval.py
-tools/     dataset.py (สร้าง/นำเข้าโจทย์, index.csv)
-puzzles/   <R>x<C>/ ชุด benchmark · samples/ fixture ของ test · index.csv
+tools/     dataset.py (สร้าง/นำเข้าโจทย์, index.csv) · loopygen/ (ตัวสร้างโจทย์ Loopy จริง)
+puzzles/   <R>x<C>/ ชุด benchmark · loopy_ids.txt · samples/ fixture ของ test · index.csv
 tests/     test_core.py · test_solvers.py · test_data_viz.py · test_vision.py
 solve.py   CLI
 ```

@@ -4,7 +4,8 @@
     python -m tools.dataset import-loopy ids.txt        # one Loopy game ID per line
     python -m tools.dataset index                       # rebuild puzzles/index.csv
 
-Files go to puzzles/<R>x<C>/<difficulty>_<NN>.txt with a metadata header:
+Files go to puzzles/<R>x<C>/<difficulty>_<NN>.txt (imported from Loopy:
+loopy_<difficulty>_<NN>.txt) with a metadata header:
     # source: generator seed=... | loopy
     # difficulty: easy | hard | normal | tricky
     # loopy: <game ID, playable in the real Loopy game>
@@ -34,14 +35,17 @@ def read_metadata(path: Path) -> dict:
     return meta
 
 
-def write_puzzle(puzzle: Puzzle, difficulty: str, source: str, root: Path = ROOT) -> Path:
+def write_puzzle(puzzle: Puzzle, difficulty: str, source: str, root: Path = ROOT,
+                 prefix: str = "", loopy_id: str = None) -> Path:
     folder = root / f"{puzzle.rows}x{puzzle.cols}"
     folder.mkdir(parents=True, exist_ok=True)
-    n = len(list(folder.glob(f"{difficulty}_*.txt"))) + 1
-    path = folder / f"{difficulty}_{n:02d}.txt"
+    stem = f"{prefix}{difficulty}"
+    n = len(list(folder.glob(f"{stem}_*.txt"))) + 1
+    path = folder / f"{stem}_{n:02d}.txt"
     header = (f"# source: {source}\n# difficulty: {difficulty}\n"
-              f"# loopy: {to_loopy_id(puzzle)}\n")
-    path.write_text(header + puzzle.to_text() + "\n", encoding="utf-8")
+              f"# loopy: {loopy_id or to_loopy_id(puzzle)}\n")
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(header + puzzle.to_text() + "\n")
     return path
 
 
@@ -62,7 +66,8 @@ def import_loopy(lines, root=ROOT):
         if not line or line.startswith("#"):
             continue
         puzzle = parse_loopy_id(line)
-        path = write_puzzle(puzzle, loopy_difficulty(line) or "unknown", "loopy", root)
+        path = write_puzzle(puzzle, loopy_difficulty(line) or "unknown", "loopy", root,
+                            prefix="loopy_", loopy_id=line)
         print(path.relative_to(root.parent))
 
 

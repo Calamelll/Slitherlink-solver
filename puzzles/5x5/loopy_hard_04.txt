@@ -1,0 +1,8 @@
+# source: loopy
+# difficulty: hard
+# loopy: 5x5t0dh:c1a32222b1c22132c2
+...1.
+32222
+..1..
+.2213
+2...2

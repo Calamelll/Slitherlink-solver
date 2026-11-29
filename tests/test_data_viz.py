@@ -57,7 +57,7 @@ def test_dataset_files_and_index(tmp_path):
     out = dataset.build_index(tmp_path)
     rows = list(csv.DictReader(out.open(encoding="utf-8")))
     assert {r["file"] for r in rows} == {"4x4/easy_01.txt", "4x4/easy_02.txt", "4x4/hard_01.txt",
-                                         "4x4/hard_02.txt", "2x3/normal_01.txt"}
+                                         "4x4/hard_02.txt", "2x3/loopy_normal_01.txt"}
     meta = dataset.read_metadata(tmp_path / "4x4/hard_01.txt")
     assert meta["difficulty"] == "hard"
     assert parse_loopy_id(meta["loopy"]).clues == load_puzzle(tmp_path / "4x4/hard_01.txt").clues
@@ -72,8 +72,8 @@ def test_committed_dataset_is_solvable_and_labelled():
         r = csp.solve(p, timeout=30)
         assert r.solved and check_solution(p, r.edges).ok, row["file"]
         assert parse_loopy_id(row["loopy"]).clues == p.clues
-        if row["difficulty"] == "easy":
-            assert r.nodes == 0, row["file"]
+        if row["difficulty"] == "easy" and row["source"].startswith("generator"):
+            assert r.nodes == 0, row["file"]  # our "easy" = propagation alone; Loopy's is not
 
 
 # ------------------------------------------------------------ visualisation

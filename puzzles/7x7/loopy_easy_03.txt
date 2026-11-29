@@ -1,0 +1,10 @@
+# source: loopy
+# difficulty: easy
+# loopy: 7x7t0de:b2a2b2b3b2a313a2c1b2a302b21c2a3b1a22a3
+..2.2..
+2..3..2
+.313.2.
+..1..2.
+302..21
+...2.3.
+.1.22.3
