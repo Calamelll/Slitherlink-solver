@@ -4,10 +4,12 @@
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                                   # 217 tests
+python -m pytest -q                                   # 289 tests
 python solve.py puzzles/samples/10x10_s1.txt          # CSP (ค่าเริ่มต้น)
 python solve.py puzzles/samples/7x7_s1.txt --solver dfs
 python solve.py puzzles/samples/7x7_s1.txt --level prop --heuristic static
+python solve.py puzzles/samples/10x10_s1.txt --solver z3
+python solve.py puzzles/samples/7x7_s1.txt --solver sa --seed 1
 ```
 
 รันทุกคำสั่งจากโฟลเดอร์ `slitherlink/`
@@ -163,14 +165,78 @@ python -m vision.eval                                                  # กา�
 
 จุดอ่อนที่ควรพูดในวิดีโอ: solver ยอมรับการอ่านใดก็ตามที่มีคำตอบเดียว ถ้าการอ่านแบบผิดบังเอิญมีคำตอบเดียวก็จะผ่านไปได้ (9 ข้อที่ 18 px) ทั้งหมดนี้เป็นภาพ render ยังไม่ได้ทดสอบกับภาพถ่ายจริงจากกล้อง
 
+## Solvers และการทดลองของคนที่ 2
+
+| solver | options | คำอธิบาย |
+|---|---|---|
+| `z3` | `cut="all"` (ค่าเริ่มต้น) / `"one"` / `"naive"` | z3 แก้ constraint ของ clue กับ degree (PbEq / AtMost) แล้วใช้ lazy loop elimination ถ้าได้หลายวงก็เพิ่ม cut แล้วถามใหม่ · all = ตัดทุกวงย่อย · one = ตัดเฉพาะวงที่เล็กที่สุด · `record=True` เก็บทุกรอบไว้ใน `stats["history"]` |
+| `sa` | `move="cell"` (ค่าเริ่มต้น) / `"edge"` | Simulated Annealing · cell = สลับเส้นทั้ง 4 ด้านของช่อง ทำให้เส้นเป็นขอบของกลุ่มช่องเสมอ จึงไม่มีปลายเส้นค้าง · edge = สลับทีละเส้น ไว้เทียบ |
+| | `alpha`, `beta`, `t_start`, `t_end`, `cooling`, `seed`, `max_steps` | cost = Σ\|clue error\| + α·(จุดที่ degree ผิด) + β·\|จำนวนวง − 1\| · cooling แบบ geometric แล้ว reheat จาก state ที่ดีที่สุด |
+
+### ⚠️ cut `Not(And(loop))` ในแผน (หัวข้อ 4.3) ผิดในบางกรณี
+ถ้า z3 ให้คำตอบเป็น "วงจริง L + วงเกิน L2 ในโซนช่องว่าง" การห้าม `And(L)` จะห้ามคำตอบจริงไปด้วย แล้ว z3 อาจตอบ unsat ผิดๆ
+cut ที่ใช้จริงคือ **"ถ้าเส้นของ L ครบทุกเส้น เส้นอื่นทั้งหมดต้องเป็น 0"** (`Implies(And(L), Not(Or(อื่นๆ)))`) ซึ่งถูกเสมอ เพราะ degree ≤ 2 ทำให้วงปิดไปต่อกับอะไรไม่ได้อีก
+ยังเก็บแบบเดิมไว้เป็น `cut="naive"` และมี test ที่แสดงว่ามันห้ามคำตอบจริงได้ (`test_loop_cut_is_sound_but_naive_cut_is_not`) ใช้เป็นประเด็นในวิดีโอได้
+
+### รันการทดลอง
+```bash
+python -m experiments.run                 # ทุก solver × ชุดโจทย์ puzzles/<R>x<C>/ → results/results.csv (~35 นาที บน 2 core)
+python -m experiments.run --quick         # ลองเร็วๆ: แค่ 5×5 + 7×7, timeout 10s
+python -m experiments.plot                # กราฟ .png + summary.md ใน results/
+python -m experiments.z3_demo puzzles/7x7/hard_01.txt     # โชว์ z3 ตัดวงย่อยทีละรอบเป็น text
+python -m experiments.z3_demo puzzles/10x10/hard_01.txt --quiet --gif results/anim/z3_10x10.gif   # เป็น GIF (viz ของคนที่ 3)
+```
+- solver spec เขียนแบบ `name:key=value,...` เช่น `--solvers dfs "csp:level=prop" "z3:cut=one" "sa:beta=4"`
+- ทุก run แยก process และถูก kill ถ้าเกินเวลา · `--jobs N` รันพร้อมกัน N ตัว (ถ้าจะเทียบเวลาให้ไม่เกินจำนวน core)
+- เลือกโจทย์บางส่วนได้ด้วย `--puzzles "puzzles/10x10/hard_*.txt"` · คอลัมน์ `level` อ่านจาก `# difficulty:` ในหัวไฟล์
+- ถ้าในไฟล์มีบรรทัด `# solution: H,0,1 V,2,3 ...` คอลัมน์ `matches_known` จะบอกว่าตรงกับคำตอบนั้นไหม
+- **คนที่ 3 (animation):** z3 เรียก `on_step` ทุกรอบ (UNDO คำตอบเก่า → INFER คำตอบใหม่) ส่วน SA เรียก DECIDE/UNDO ทุกครั้งที่เส้นเปลี่ยน replay แบบเดียวกับ DFS/CSP ได้เลย
+
+### ผลการทดลอง (`results/`, timeout 60s, SA 20s)
+
+> รันบนโจทย์จาก generator 60 ข้อ (`easy_NN` / `hard_NN` ขนาด 5×5, 7×7, 10×10) ซึ่งเป็นชุดที่มีอยู่ตอนรัน
+> โจทย์ Loopy 60 ข้อและ 15×15 อีก 10 ข้อที่เพิ่มเข้ามาทีหลังยังไม่ได้รัน ถ้าจะรันเฉพาะส่วนนี้:
+> `python -m experiments.run --puzzles "puzzles/*x*/loopy_*.txt" --out results/loopy/results.csv`
+> และ `python -m experiments.run --puzzles "puzzles/15x15/*.txt" --out results/15x15/results.csv`
+
+| solver | 5×5 solved | 7×7 solved | 10×10 solved | 5×5 median time* | 7×7 median time* | 10×10 median time* |
+|---|---|---|---|---|---|---|
+| DFS | 20/20 | 20/20 | 18/20 | 0.001s | 0.006s | 0.118s |
+| CSP bt | 20/20 | 20/20 | 18/20 | 0.001s | 0.004s | 0.088s |
+| CSP fc | 20/20 | 20/20 | 17/20 | 0.001s | 0.002s | 0.025s |
+| CSP prop | 20/20 | 20/20 | 19/20 | 0.000s | 0.001s | 0.010s |
+| CSP full | 20/20 | 20/20 | 20/20 | 0.000s | 0.001s | 0.001s |
+| z3 (cut all) | 20/20 | 20/20 | 20/20 | 0.022s | 0.040s | 0.089s |
+| z3 (cut one) | 20/20 | 20/20 | 20/20 | 0.022s | 0.052s | 0.117s |
+| SA cell-flip | 20/20 | 18/20 | 1/20 | 0.182s | 1.137s | 4.859s |
+| SA edge-flip | 13/20 | 0/20 | 0/20 | 5.342s | timeout | timeout |
+
+\* median over solved runs only
+
+wrong answers: 0 · unsat answers: 0 (every dataset puzzle has exactly one answer, so both should be 0)
+
+![time](results/time_vs_size.png)
+![nodes](results/nodes.png)
+![success](results/success_rate.png)
+
+ข้อสังเกตสำหรับวิดีโอ
+- **propagation ลด node ได้เป็นขั้นบันได:** โจทย์ hard 10×10 ค่ามัธยฐานของ DFS ≈ 548,000 → bt ≈ 274,000 → fc ≈ 71,000 → prop ≈ 10,700 → full 546 node (ข้อที่ timeout นับ node ที่ไปถึง) มีแค่ CSP full กับ z3 ที่แก้ได้ครบทุกข้อ ส่วนโจทย์ easy นั้น CSP full ใช้ 0 node คือ propagation อย่างเดียวก็แก้ได้ (`nodes.png`)
+- **z3 เวลาสม่ำเสมอที่สุด** (0.02–0.1 วินาทีทุกขนาด) แต่ CSP full ที่เขียนเองเร็วกว่าในชุดนี้ เพราะ z3 มี overhead ตอนสร้าง model และต้องเรียกซ้ำหลายรอบ
+- **ตัดวงย่อยไม่กี่รอบ:** ค่ามัธยฐาน 1 / 2 / 4 รอบที่ 5×5 / 7×7 / 10×10 (มากสุด 17) ถ้าใช้ cut="one" ค่ามัธยฐานเป็น 1 / 4.5 / 9 และบางข้อต้องใช้ถึง 92 รอบ (`z3_rounds.png`)
+- **SA: การออกแบบ move สำคัญมาก:** cell-flip แก้ 7×7 ได้ 18/20 ส่วน edge-flip แก้ได้ 0/20 เพราะ edge-flip ทำให้มีปลายเส้นค้างตลอด แต่ที่ 10×10 แม้ cell-flip ก็แก้ได้แค่ 1/20 (`sa_cost.png`)
+- **สมมติฐาน "SA ติดแบบหลายวง" ไม่จริงที่ β=2:** ทุกข้อที่ SA ล้มเหลว state ที่ดีที่สุดเป็นวงเดียวแต่ clue ผิด 1–4 ช่อง
+- **ปรับ β (โจทย์ hard, 20s, `results/sa_beta/`):** β=0.5 แก้ 10×10 ได้ 1/10 และในข้อที่ล้มเหลว 6 จาก 9 ข้อ state ที่ดีที่สุดมี**หลายวง** · β=1 ติดหลายวง 1 จาก 10 ข้อ · β=2 และ β=4 แก้ได้ 0/10 แต่ state ที่ดีที่สุดเป็นวงเดียว clue ผิด 2 ช่อง สรุปได้ว่า β ต่ำจะติดกับดักหลายวง ส่วน β สูงจะไปติดที่ clue แทน ไม่ว่าแบบไหนก็ยังแก้ global constraint ไม่ได้
+
 ## โครงสร้าง
 ```
 core/      grid.py (Puzzle, edge key, Grid, render) · checker.py · result.py · generate.py · loopy.py
-solvers/   dfs.py · csp.py · __init__.py (registry)
+solvers/   dfs.py · csp.py · z3_solver.py · sa.py · __init__.py (registry)
 viz/       board.py (ภาพนิ่ง) · animate.py (animation, z3 loop cuts)
 vision/    synth.py · grid_detect.py · model.py (+ cellnet.pt) · pipeline.py · demo.py · eval.py
 tools/     dataset.py (สร้าง/นำเข้าโจทย์, index.csv) · loopygen/ (ตัวสร้างโจทย์ Loopy จริง)
+experiments/  run.py · plot.py · z3_demo.py
 puzzles/   <R>x<C>/ ชุด benchmark · loopy_ids.txt · samples/ fixture ของ test · index.csv
-tests/     test_core.py · test_solvers.py · test_data_viz.py · test_vision.py
+results/   results.csv · *.png · summary.md · sa_beta/
+tests/     test_core.py · test_solvers.py · test_data_viz.py · test_vision.py · test_person2.py
 solve.py   CLI
 ```
