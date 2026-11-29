@@ -1,0 +1,8 @@
+# source: generator seed=5001
+# difficulty: easy
+# loopy: 5x5t0:a0231b3d21c31a12a1a
+.0231
+..3..
+..21.
+..31.
+12.1.

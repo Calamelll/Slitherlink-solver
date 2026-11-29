@@ -4,7 +4,7 @@
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                                   # 183 tests
+python -m pytest -q                                   # 205 tests
 python solve.py puzzles/samples/10x10_s1.txt          # CSP (ค่าเริ่มต้น)
 python solve.py puzzles/samples/7x7_s1.txt --solver dfs
 python solve.py puzzles/samples/7x7_s1.txt --level prop --heuristic static
@@ -49,9 +49,9 @@ solver เรียก callback ทุกครั้งที่ state เป�
 
 ### โจทย์ทดสอบ — `core/generate.py`
 - `random_puzzle(R, C, seed, keep)` สร้างโจทย์พร้อมคำตอบที่รู้แน่นอน (อาจมีหลายคำตอบ)
-- `unique_puzzle(R, C, seed)` ลด clue ทีละช่องโดยยังเหลือคำตอบเดียว (10×10 ใช้เวลาราว 10–20 วินาที)
+- `unique_puzzle(R, C, seed, easy=False)` ลด clue ทีละช่องโดยยังเหลือคำตอบเดียว (hard) หรือลดเฉพาะเท่าที่ propagation ยังแก้ได้โดยไม่ต้อง branch (`easy=True`)
 - `solvers.csp.count_solutions(puzzle, limit=2)` ใช้เช็กว่าโจทย์มีคำตอบเดียวหรือไม่
-- ชุดโจทย์จริงสำหรับการทดลองควรมาจาก Loopy (คนที่ 3) ส่วน `puzzles/samples/` เป็นโจทย์ที่ generator สร้าง
+- `puzzles/samples/` เป็น fixture ของ test ส่วนชุด benchmark อยู่ในหัวข้อ "ชุดโจทย์" ด้านล่าง
 
 ## Solvers ของคนที่ 1
 
@@ -83,11 +83,47 @@ solver เรียก callback ทุกครั้งที่ state เป�
 - ลอง 0 ก่อนดีกว่าลอง 1 ก่อน
 - โจทย์ตัวอย่าง `3.. / .2. / ..1` ใน md **มีหลายคำตอบ** ไม่ควรใช้เป็นโจทย์ในวิดีโอ
 
+## ชุดโจทย์ (คนที่ 3) — `puzzles/`, `tools/dataset.py`
+
+`puzzles/<R>x<C>/<easy|hard>_NN.txt` ขนาด 5×5, 7×7, 10×10 อย่างละ easy 10 + hard 10 ข้อ ทุกข้อมีคำตอบเดียว รายชื่อทั้งหมดอยู่ใน `puzzles/index.csv` ไฟล์ CSV นี้มีคอลัมน์ `file, rows, cols, difficulty, source, clues, loopy` คนที่ 2 ใช้วนรันการทดลองได้เลย
+
+| ระดับ | สร้างอย่างไร | CSP `full` |
+|---|---|---|
+| easy | ลด clue ตราบที่ propagation ยังแก้ได้เองทั้งหมด | 0 nodes ทุกข้อ |
+| hard | ลด clue จนเหลือน้อยที่สุดโดยยังมีคำตอบเดียว | median 12 / 48 / 546 nodes (5/7/10) |
+
+หัวไฟล์ของแต่ละโจทย์มี `# loopy: <game ID>` ซึ่งเอาไปวางในเกม Loopy จริงเพื่อเล่นหรือถ่ายภาพได้ (Game → Specific… หรือ [เวอร์ชันเว็บ](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/js/loopy.html))
+
+```bash
+python -m tools.dataset generate --sizes 5 7 10 --count 10   # สร้างเพิ่ม
+python -m tools.dataset import-loopy ids.txt                 # นำเข้า game ID จาก Loopy (บรรทัดละ 1 ID)
+python -m tools.dataset index                                # สร้าง index.csv ใหม่
+```
+`core/loopy.py` ใช้แปลงไปมาระหว่าง game ID ของ Loopy กับ `Puzzle` (`parse_loopy_id`, `to_loopy_id`)
+
+## Visualizer และ animation (คนที่ 3) — `viz/`
+
+```bash
+# ภาพนิ่ง: โจทย์ หรือโจทย์ + คำตอบ (.png/.svg/.pdf)
+python -m viz.board puzzles/7x7/hard_06.txt --solver csp --out results/board.png
+
+# animation หลาย solver วางเทียบกัน ทุกช่องเล่นด้วยความเร็วเท่ากัน (.gif หรือ .mp4)
+python -m viz.animate puzzles/7x7/hard_06.txt --solvers dfs csp --out results/anim/dfs_vs_csp_7x7.gif --node-limit 300000
+python -m viz.animate puzzles/7x7/hard_10.txt --solvers csp:level=bt csp:level=fc csp:level=prop csp:level=full --out results/anim/ablation_7x7.gif
+python -m viz.animate puzzles/7x7/easy_01.txt --solvers csp --speed 2 --out results/anim/propagation_only_7x7.gif
+```
+- สี: น้ำเงิน = search เลือกเอง · เขียวอมฟ้า = propagation อนุมานได้ · แดงเส้นประ = backtrack ลบทิ้ง · × = รู้แล้วว่าไม่มีเส้น · ดำ = คำตอบสุดท้าย (ชุดสีผ่านการตรวจ colorblind-safe)
+- solver ที่ยังแก้ไม่เสร็จเมื่อ animation จบ จะขึ้นว่า "still searching… (solves after N nodes)"
+- ถ้าจะ export เป็น `.mp4` ต้องมี ffmpeg (`pip install imageio-ffmpeg`) ส่วน `.gif` ใช้ได้ทันที
+- **สำหรับคนที่ 2 (ส่วน z3):** เก็บ `find_loops(model_edges)` ของทุกรอบไว้ใน list แล้วเรียก `viz.animate.animate_loop_cuts(puzzle, iterations, "results/anim/z3.gif")` จะได้ภาพที่วงย่อยแต่ละวงมีสีต่างกัน ส่วน `viz.board.save_board(puzzle, path, loops=...)` ใช้ทำภาพนิ่ง
+
 ## โครงสร้าง
 ```
-core/      grid.py (Puzzle, edge key, Grid, render) · checker.py · result.py · generate.py
+core/      grid.py (Puzzle, edge key, Grid, render) · checker.py · result.py · generate.py · loopy.py
 solvers/   dfs.py · csp.py · __init__.py (registry)
-tests/     test_core.py · test_solvers.py
-puzzles/samples/   โจทย์ตัวอย่าง (คำตอบเดียว)
+viz/       board.py (ภาพนิ่ง) · animate.py (animation, z3 loop cuts)
+tools/     dataset.py (สร้าง/นำเข้าโจทย์, index.csv)
+puzzles/   <R>x<C>/ ชุด benchmark · samples/ fixture ของ test · index.csv
+tests/     test_core.py · test_solvers.py · test_data_viz.py
 solve.py   CLI
 ```

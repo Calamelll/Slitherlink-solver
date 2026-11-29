@@ -52,12 +52,25 @@ def random_puzzle(rows: int, cols: int, seed: Optional[int] = None, fill: float 
 
 
 def unique_puzzle(rows: int, cols: int, seed: Optional[int] = None, fill: float = 0.5,
-                  timeout: float = 10.0) -> tuple:
+                  timeout: float = 10.0, easy: bool = False) -> tuple:
     """Start from all clues and greedily remove clues while the solution stays unique.
 
-    Returns (puzzle, solution). Fewer clues = harder for search.
+    easy=False  keep removing while the solution is unique (minimal clues, "hard")
+    easy=True   keep removing only while CSP propagation alone still solves it with
+                no branching ("easy"; such a puzzle is automatically unique)
+
+    Returns (puzzle, solution).
     """
-    from solvers.csp import count_solutions  # local import: solvers depend on core
+    from solvers.csp import count_solutions, solve  # local import: solvers depend on core
+
+    def acceptable(clues):
+        if easy:
+            r = solve(clues, timeout=timeout)
+            return r.solved and r.nodes == 0
+        try:
+            return count_solutions(clues, limit=2, timeout=timeout) == 1
+        except TimeoutError:
+            return False
 
     rng = random.Random(seed)
     puzzle, loop = random_puzzle(rows, cols, rng.randrange(1 << 30), fill)
@@ -66,10 +79,7 @@ def unique_puzzle(rows: int, cols: int, seed: Optional[int] = None, fill: float 
     rng.shuffle(cells)
     for r, c in cells:
         saved, clues[r][c] = clues[r][c], None
-        try:
-            unique = count_solutions(clues, limit=2, timeout=timeout) == 1
-        except TimeoutError:
-            unique = False
-        if not unique:
+        if not acceptable(clues):
             clues[r][c] = saved
-    return Puzzle.from_clues(clues, name=f"unique_{rows}x{cols}_s{seed}"), loop
+    kind = "easy" if easy else "unique"
+    return Puzzle.from_clues(clues, name=f"{kind}_{rows}x{cols}_s{seed}"), loop

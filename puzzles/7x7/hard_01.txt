@@ -1,0 +1,10 @@
+# source: generator seed=7000
+# difficulty: hard
+# loopy: 7x7t0:b00j13a12b1b0a2d0a2a33b0a2c1b2
+..00...
+.......
+13.12..
+1..0.2.
+...0.2.
+33..0.2
+...1..2
